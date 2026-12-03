@@ -244,7 +244,13 @@ def firma_klasor_bagla(kod: str, body: dict):
             raise HTTPException(404, f"Sunucuda '{klasor}' klasörü yok")
         bagli = _bagli_klasorler().get(klasor)
         if bagli and bagli != kod:
-            raise HTTPException(409, f"'{klasor}' klasörü zaten '{bagli}' firmasına bağlı")
+            if not body.get("tasi"):
+                raise HTTPException(409, f"'{klasor}' klasörü zaten '{bagli}' firmasına bağlı")
+            # bağlantıyı taşı: öbür firmanın verisi yerinde kalır, yalnız klasör bağlantısı kalkar
+            dm = DATA_DIR / bagli / "meta.json"
+            m2 = _read_json(dm, {})
+            m2.pop("klasor", None)
+            _write_json(dm, m2)
         meta["klasor"] = klasor
     else:
         meta.pop("klasor", None)

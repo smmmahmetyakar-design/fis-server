@@ -438,12 +438,13 @@ let klasorBilgi={erisim:false,klasorler:[]};
 let yanlisYer=[];          // son eşitlemede yanlış alt klasörde bulunan dosyalar
 let klasorDegistir=false;  // bağlı klasörü değiştirme formu açık mı
 
+let firmaListesi=[];
 async function loadFirmalar(){
   const [list,kl]=await Promise.all([
     (await fetch('/api/firmalar')).json(),
     fetch('/api/klasorler').then(r=>r.json()).catch(()=>({erisim:false,klasorler:[]})),
   ]);
-  klasorBilgi=kl;
+  klasorBilgi=kl; firmaListesi=list;
   let h='<option value="">— firma seç —</option>';
   h+=list.map(f=>`<option value="${esc(f.kod)}">${esc(f.ad)}${f.klasor?'':' (klasörsüz)'}</option>`).join('');
   // araçta henüz açılmamış sunucu klasörleri: seçince firma açılır ve klasöre bağlanır
@@ -498,8 +499,17 @@ async function sunucuEsitle(sessiz){
 async function klasorBagla(){
   const klasor=$('klasorSec')?.value||'';
   if(!klasor){ toast('Bir klasör seç',false); return; }
-  const r=await fetch(`/api/firma/${firmaKod}/klasor`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({klasor})});
-  if(!r.ok){ toast('Bağlanamadı: '+(await r.text()),false); return; }
+  // klasör başka bir firmaya bağlıysa (ör. klasörden otomatik açılmış ikinci kopya) bağlantı buraya taşınabilir
+  const baska=(klasorBilgi.klasorler.find(k=>k.klasor===klasor)||{}).firma_kod;
+  let tasi=false;
+  if(baska && baska!==firmaKod){
+    const ad=(firmaListesi.find(f=>f.kod===baska)||{}).ad||baska;
+    if(!confirm(`${klasor} klasörü şu an "${ad}" firmasına bağlı.\n\nBağlantı bu firmaya taşınsın mı?\n`+
+      `"${ad}" firmasının verileri silinmez, yalnız klasör bağlantısı kalkar. O firma artık gerekmiyorsa sonra silebilirsin.`)) return;
+    tasi=true;
+  }
+  const r=await fetch(`/api/firma/${firmaKod}/klasor`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({klasor,tasi})});
+  if(!r.ok){ const v=await r.json().catch(()=>({})); toast('Bağlanamadı: '+(v.detail||r.status),false); return; }
   toast(`${klasor} klasörüne bağlandı`,true);
   klasorDegistir=false;
   await loadFirmalar();
@@ -532,12 +542,15 @@ function klasorSatirCiz(d){
     return;
   }
   // bağlı değil (ya da değiştiriliyor): seçim formu
-  const secenekler=klasorBilgi.klasorler.filter(k=>!k.firma_kod||k.firma_kod===firmaKod||k.klasor===d.klasor);
+  // başka firmaya bağlı klasörler de listelenir (seçilirse bağlantı taşınır)
+  const secenekler=klasorBilgi.klasorler;
+  const firmaAdi=kod=>(firmaListesi.find(f=>f.kod===kod)||{}).ad||kod;
   const onerilen=d.klasor||d.klasor_oneri||'';
   el.className='klasor-satir bos';
   el.innerHTML=`<span>${d.klasor?'Klasörü değiştir:':'Bu firma bir sunucu klasörüne bağlı değil.'}</span>
     <select id="klasorSec"><option value="">— klasör seç —</option>${
-      secenekler.map(k=>`<option value="${esc(k.klasor)}" ${k.klasor===onerilen?'selected':''}>${esc(k.klasor)}</option>`).join('')
+      secenekler.map(k=>`<option value="${esc(k.klasor)}" ${k.klasor===onerilen?'selected':''}>${esc(k.klasor)}${
+        k.firma_kod&&k.firma_kod!==firmaKod?` — şu an "${esc(firmaAdi(k.firma_kod))}" firmasına bağlı`:''}</option>`).join('')
     }</select>
     <button class="btn btn-klasor" onclick="klasorBagla()">Bağla</button>
     ${d.klasor_oneri&&!d.klasor?`<span class="hint">Ada göre önerilen: ${esc(d.klasor_oneri)}</span>`:''}
