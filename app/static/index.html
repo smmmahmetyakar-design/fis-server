@@ -1271,7 +1271,26 @@ function render(r){
   if(r&&r.uyarilar&&r.uyarilar.length) h+='<ul class="uyari uyari-liste">'+r.uyarilar.slice(0,12).map(u=>`<li>${esc(u)}</li>`).join('')+(r.uyarilar.length>12?`<li>… ${r.uyarilar.length-12} uyarı daha</li>`:'')+'</ul>';
   if(dz) h+='<div style="margin-top:6px;display:flex;gap:8px;align-items:center"><button class="btn" onclick="satirEkle()" style="background:#2f5d6e;color:#fff;padding:5px 14px;font-size:13px">➕ Kalem Ekle</button><button class="btn" onclick="seciliSil()" style="background:#c0392b;color:#fff;padding:5px 14px;font-size:13px">🗑 Seçilileri Sil</button><span class="hint">Satır seçip toplu silebilirsiniz</span></div>';
   if(dz) h+='<div class="hint" style="margin-top:6px">Hesabı yanlış eşleşenleri düzeltin; "Bitir"e basınca eşleştirmeler öğrenilir. Sonra Excel/XML alın.</div>';
-  $('onizle').innerHTML=h;
+  // Yeniden çizimde ekran yerinde kalsın: tablo kutusunun kaydırma yeri / boyu, sayfanın kaydırma yeri
+  // ve düzeltilen alandaki odak (imleç konumuyla) korunur.
+  const oz=$('onizle'), kEski=oz.querySelector('.onizle-kutu');
+  const kay={top:kEski?kEski.scrollTop:0, left:kEski?kEski.scrollLeft:0, boy:kEski?kEski.style.height:'',
+             x:window.scrollX, y:window.scrollY};
+  const ae=document.activeElement;
+  const odak=(ae&&oz.contains(ae))?{an:ae.getAttribute('onchange')||ae.getAttribute('oninput')||'',
+    ss:ae.selectionStart, se:ae.selectionEnd}:null;
+  oz.style.minHeight=oz.offsetHeight+'px';            // geçici: sayfa boyu kısalıp ekran zıplamasın
+  oz.innerHTML=h;
+  const kYeni=oz.querySelector('.onizle-kutu');
+  if(kYeni&&kEski){ if(kay.boy) kYeni.style.height=kay.boy; kYeni.scrollTop=kay.top; kYeni.scrollLeft=kay.left; }
+  oz.style.minHeight='';
+  window.scrollTo(kay.x,kay.y);
+  if(odak&&odak.an){
+    const el=[...oz.querySelectorAll('[onchange],[oninput]')].find(x=>(x.getAttribute('onchange')||x.getAttribute('oninput'))===odak.an);
+    if(el){
+      el.focus({preventScroll:true}); try{ if(odak.ss!=null) el.setSelectionRange(odak.ss,odak.se); }catch(e){}
+    }
+  }
 }
 function suzgecDegistir(yeni){ suzgec=yeni; render(); }
 function bankaSuzgecDegistir(yeni){ bankaSuzgec=yeni; render(); }
@@ -1299,13 +1318,11 @@ function edit(i,alan,deger){
     // elle düzeltilen hesap doğrulanmış sayılır (tutar/KDV/belge işaretleri kalır — hesap değişince düzelmezler)
     if(satirlar[i].kontrol){ satirlar[i].kontrol=satirlar[i].kontrol.filter(k=>['belge','kdv_yok','dengesiz','tevkifat_tahmin'].includes(k)); if(!satirlar[i].kontrol.length) delete satirlar[i].kontrol; }
   }
-  if(duzenleMod){
-    const container = $('onizle').querySelector('div[style*="overflow-y"]');
-    const scrollPos = container ? container.scrollTop : 0;
-    render();
-    requestAnimationFrame(()=>{ const c=$('onizle').querySelector('div[style*="overflow-y"]'); if(c) c.scrollTop=scrollPos; });
-  }
+  // yeniden çizim, tarayıcı odağı (Tab/tık ile) yeni alana taşıdıktan sonra yapılır; render() kaydırma
+  // yerini ve o alandaki odağı korur
+  if(duzenleMod){ clearTimeout(editCizZaman); editCizZaman=setTimeout(()=>render(),0); }
 }
+let editCizZaman=null;
 function satirSil(i){satirlar.splice(i,1);render();}
 function tumunuSec(checked){satirlar.forEach(s=>s.secili=checked);render();}
 function seciliSil(){
