@@ -167,7 +167,10 @@
     cursor:pointer;text-decoration:none;font-family:inherit}
   .bp-ust a:hover,.bp-ust button:hover{background:rgba(255,255,255,.28)}
   .belge-panel iframe{flex:1;border:0;width:100%;background:#fff}
-  .bp-tutamac{position:absolute;left:-4px;top:0;bottom:0;width:8px;cursor:col-resize}
+  .bp-tutamac{position:absolute;left:-6px;top:0;bottom:0;width:12px;cursor:col-resize;z-index:2}
+  .bp-tutamac::after{content:"";position:absolute;left:4px;top:50%;width:4px;height:48px;margin-top:-24px;
+    border-radius:3px;background:#9fb3c8}
+  .bp-tutamac:hover::after,body.bp-surukle .bp-tutamac::after{background:var(--ana);height:96px;margin-top:-48px}
   body.bp-surukle{user-select:none;cursor:col-resize}
   body.bp-surukle iframe{pointer-events:none}
   .pdf-ac.acik{background:#24456b;color:#fff;border-color:#24456b}
@@ -1700,11 +1703,15 @@ document.addEventListener('click',e=>{
 document.addEventListener('keydown',e=>{ if(e.key==='Escape' && document.body.classList.contains('bp-acik')) belgePanelKapat(); });
 (()=>{ // genişlik: sürükle-bırak, tarayıcıda hatırlanır
   try{ const g=localStorage.getItem('bpGen'); if(g) document.documentElement.style.setProperty('--bp-gen',g); }catch(e){}
-  const t=document.querySelector('.bp-tutamac'); if(!t) return;
-  t.addEventListener('mousedown',e=>{
+  // panel işaretlemesi bu betikten SONRA geldiği için olay belgeye bağlanır
+  const genAyarla=px=>{ px=Math.min(Math.max(px,320),window.innerWidth-360);
+    document.documentElement.style.setProperty('--bp-gen',px+'px'); };
+  document.addEventListener('dblclick',e=>{ if(!e.target.closest('.bp-tutamac')) return;
+    document.documentElement.style.setProperty('--bp-gen','45vw'); try{ localStorage.removeItem('bpGen'); }catch(_){} });
+  document.addEventListener('mousedown',e=>{
+    if(e.button!==0 || !e.target.closest('.bp-tutamac')) return;
     e.preventDefault(); document.body.classList.add('bp-surukle');
-    const hareket=ev=>{ const px=Math.min(Math.max(window.innerWidth-ev.clientX,320),window.innerWidth-360);
-      document.documentElement.style.setProperty('--bp-gen',px+'px'); };
+    const hareket=ev=>genAyarla(window.innerWidth-ev.clientX);
     const bitir=()=>{ document.body.classList.remove('bp-surukle');
       removeEventListener('mousemove',hareket); removeEventListener('mouseup',bitir);
       try{ localStorage.setItem('bpGen',getComputedStyle(document.documentElement).getPropertyValue('--bp-gen').trim()); }catch(e){} };
@@ -1713,7 +1720,7 @@ document.addEventListener('keydown',e=>{ if(e.key==='Escape' && document.body.cl
 })();
 </script>
 <div id="belgePanel" class="belge-panel" aria-label="Fatura görüntüsü">
-  <div class="bp-tutamac" title="Sürükleyerek genişlet / daralt"></div>
+  <div class="bp-tutamac" title="Sürükleyerek genişlet / daralt (çift tık: varsayılan genişlik)"></div>
   <div class="bp-ust"><span class="bp-ad" id="bpAd"></span>
     <a id="bpYeni" target="_blank" rel="noopener" title="Yeni sekmede aç">↗ Yeni sekme</a>
     <button onclick="belgePanelKapat()" title="Kapat (Esc)">✕</button></div>
