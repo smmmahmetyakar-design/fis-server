@@ -1705,7 +1705,11 @@ def _pdf_gercek_fatura_ham(hamlar, yon="alis"):
     for h in hamlar:
         if h.get("tur") not in ("pdf", "pdf_ocr"):
             continue
-        sayfalar = h.get("sayfalar") or [{"ham_metin": h.get("ham_metin", ""), "tablolar": h.get("tablolar", [])}]
+        # belge_oku metin PDF'inde 'sayfalar'ı sayfa METİNLERİ (str) listesi olarak veriyor (banka için);
+        # burada yalnız sözlük biçimi (çok faturalı PDF'in sayfa sayfa ayrılmış hali) sayfa bazlı işlenir,
+        # aksi halde dosyanın tamamı tek fatura sayılır (eskisi gibi). Str listesi 'str has no get' ile düşürüyordu.
+        sayfalar = [x for x in (h.get("sayfalar") or []) if isinstance(x, dict)] or \
+            [{"ham_metin": h.get("ham_metin", ""), "tablolar": h.get("tablolar", [])}]
         for sayfa_no, sayfa in enumerate(sayfalar, start=1):
             veri = {"ham_metin": sayfa.get("ham_metin", ""), "tablolar": sayfa.get("tablolar", []),
                     "dosya": h.get("dosya", "")}
