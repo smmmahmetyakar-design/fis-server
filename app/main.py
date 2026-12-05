@@ -1190,7 +1190,9 @@ class ExportBody(BaseModel):
 
 
 @app.post("/api/firma/{kod}/export")
-def export(kod: str, body: ExportBody, format: str = "xlsx"):
+def export(kod: str, body: ExportBody, format: str = "xlsx", gecmise_ekle: bool = True):
+    """gecmise_ekle=false: yalnız dosyayı üretir; satırlar kural/geçmiş listesine eklenmez
+    (ör. avatarın otomatik ürettiği önizleme dosyası — henüz Luca'ya aktarılmadı)."""
     d = firma_dir(kod)
     if not body.satirlar:
         raise HTTPException(400, "Satır yok")
@@ -1207,7 +1209,7 @@ def export(kod: str, body: ExportBody, format: str = "xlsx"):
 
     # Banka/çek tarafında mevcut kural dosyasına kümülatif aktarım devam eder.
     # Fatura tarafında kural listesi yoktur; öğrenme fatura_ogrenme.json üzerinden yürür.
-    if body.tip != "fatura":
+    if body.tip != "fatura" and gecmise_ekle:
         try:
             from app.kurallar import kural_dosyasina_fis_ekle
             yeni = [r for r in body.satirlar if r.get("kaynak") != "gecmis_kayit"]

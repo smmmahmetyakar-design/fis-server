@@ -689,6 +689,12 @@ def gecmis_fisler_oku(kaynak_path: Path):
         if not fstr or not hstr: continue
         detay = str(gc(row, "detay") or gc(row, "fis_aciklama") or "").strip()
         borc = gc(row, "borc") or 0; alacak = gc(row, "alacak") or 0
+        if not isinstance(borc, (int, float)) or not isinstance(alacak, (int, float)):
+            try:                        # "1.234,56" gibi metin; tarih vb. bozuk satır atlanır
+                borc, alacak = ((float(x.replace(".", "").replace(",", ".")) if "," in x else float(x))
+                                if isinstance(x, str) else float(x) for x in (borc or 0, alacak or 0))
+            except (TypeError, ValueError):
+                continue
         ft = gc(row, "tarih")
         if hasattr(ft, "year"):
             ft = f"{ft.year:04d}-{ft.month:02d}-{ft.day:02d}"
@@ -751,18 +757,40 @@ def kural_dosyasina_fis_ekle(kural_path: Path, yeni_satirlar: list):
         except Exception:
             return iso
 
+    # Sayfanın kendi başlık düzenine göre yaz: sayfa 14 sütunlu şablon değilse (ör. 7 sütunlu
+    # eski şablon) sabit sırayla eklemek sütunları kaydırıyor, sonraki okumada tarih borç
+    # sütununa düşüp liste okunamıyordu. Başlıkta olmayan sütunlar sona eklenir.
+    def _bn(v):
+        return norm(str(v or "")).replace(" ", "")
+    bas_satir = [hedef.cell(1, c).value for c in range(1, hedef.max_column + 1)]
+    yer = {}
+    for i, v in enumerate(bas_satir, 1):
+        if _bn(v) and _bn(v) not in yer:
+            yer[_bn(v)] = i
+    sutun = []
+    for b_ in basliklar:
+        if _bn(b_) not in yer:
+            yeni_c = max([hedef.max_column] + list(yer.values())) + 1
+            hedef.cell(1, yeni_c).value = b_
+            yer[_bn(b_)] = yeni_c
+        sutun.append(yer[_bn(b_)])
+    son = hedef.max_row
     for r in yeni_satirlar:
         evno = r.get("evrak_no", "")
         try:
             evno = int(evno) if str(evno).isdigit() else evno
         except Exception:
             pass
-        hedef.append([
+        degerler = [
             r.get("fisno", ""), dt(r.get("fis_tarih", "")), r.get("fis_aciklama", ""),
             r.get("hesap", ""), evno, dt(r.get("evrak_tarih", "")), r.get("detay", ""),
             r.get("borc") or None, r.get("alacak") or None, None,
             r.get("belge_turu", "MF"), "", "", "",
-        ])
+        ]
+        son += 1
+        for c, v in zip(sutun, degerler):
+            if v not in (None, ""):
+                hedef.cell(son, c).value = v
     wb.save(kural_path)
 
 
