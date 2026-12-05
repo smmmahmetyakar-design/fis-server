@@ -37,6 +37,20 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(title="Fiş Aktarım Aracı")
 
+
+@app.exception_handler(Exception)
+async def _beklenmeyen_hata(request, exc):
+    """Beklenmeyen hatada yalnız '500 Internal Server Error' yerine kısa sebep döner
+    (avatar ve ekran bunu gösterir); tam iz yine docker logs'a yazılır."""
+    import traceback
+    traceback.print_exception(exc)
+    yer = ""
+    for fr in reversed(traceback.extract_tb(exc.__traceback__)):
+        if "/app/" in fr.filename.replace("\\", "/"):
+            yer = f" ({Path(fr.filename).name}:{fr.lineno} {fr.name})"
+            break
+    return JSONResponse(status_code=500, content={"detail": f"Sunucu hatası: {type(exc).__name__}: {str(exc)[:300]}{yer}"})
+
 TIPLER = ("banka", "fatura", "cek", "fis")
 
 
