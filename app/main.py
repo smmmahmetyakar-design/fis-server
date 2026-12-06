@@ -877,6 +877,7 @@ def fatura_donem_al(kod: str, yon: str, body: dict):
         _write_json(k / "_sunucudan.json", sorted(sunucudan))
         _kaynak_yaz(d, f"donem:{yon}", "sunucu", f"{ad} ({len(pdfler)} PDF, liste yok)")
         return {"ok": True, "donem": ad, "dosyalar": [], "liste_yok": True, "pdf_alinan": len(pdfler),
+                "pdf_dosyalar": [src.name for src in pdfler],
                 "pdf_fatura": fatura_sayisi, "pdf_eksik": eksik, "pdf_bulunamayan": 0,
                 "pdf_mesaj": f"Liste yok — {len(pdfler)} dosyadan (PDF/XML) {fatura_sayisi} fatura alındı"}
     hedef_k = d / "fatura"
@@ -894,7 +895,7 @@ def fatura_donem_al(kod: str, yon: str, body: dict):
         pdf = _sunucu_fatura_pdf_al(d, tum_ham, yon)
     except Exception as e:
         pdf = {"mesaj": f"PDF'ler alınamadı: {e}"}
-    return {"ok": True, "donem": ad, "dosyalar": alinan, "pdf_alinan": pdf.get("alinan", 0),
+    return {"ok": True, "donem": ad, "dosyalar": alinan, "pdf_alinan": pdf.get("alinan", 0), "pdf_dosyalar": [],
             "pdf_bulunamayan": len(pdf.get("bulunamayan", [])), "pdf_mesaj": pdf.get("mesaj", "")}
 
 
@@ -966,6 +967,9 @@ class IsleBody(BaseModel):
     gecmis_ekle: bool = False      # çıktıya geçmiş fişleri de kat
     kayitli_dahil: bool = False    # banka: fiş listesinde zaten kayıtlı hareketleri de fişle (hatalı aktarımı yeniden yapmak)
     yon: str = "alis"              # fatura için: alis | satis
+    # fatura: "Fatura PDF'leri" alanından yalnız bu dosyalar (None: alandaki tümü). Avatarın
+    # "kasım faturalarını işle"si yalnız o ayın klasöründen alınanları işlesin diye.
+    pdf_dosyalar: list[str] | None = None
 
 
 @app.post("/api/firma/{kod}/isle/{tip}")
@@ -1007,6 +1011,11 @@ def isle(kod: str, tip: str, body: IsleBody):
             sunucu_pdf_not = f"Sunucu klasöründe fatura PDF'leri aranamadı: {e}"
     if tip == "fatura" and body.yon in fatura_pdf.YONLER:
         pdf_faturalar, yz_bekleyen = fatura_pdf.faturalar(d, body.yon)
+        if body.pdf_dosyalar is not None:
+            secili = set(body.pdf_dosyalar)
+            sunucudan_ = set(_read_json(fatura_pdf.klasor(d, body.yon) / "_sunucudan.json", []))
+            # listeyi tamamlamak için klasörden otomatik alınanlar kalır (yalnız listedeki faturayı tamamlar)
+            pdf_faturalar = [p for p in pdf_faturalar if p.get("dosya") in secili or p.get("dosya") in sunucudan_]
         # sunucu klasöründen otomatik alınan PDF'ler yalnızca listedeki faturayı tamamlar;
         # listede yoksa (ör. geçen ayın listesinden kalan) fişe eklenmez
         sunucudan = set(_read_json(fatura_pdf.klasor(d, body.yon) / "_sunucudan.json", []))
