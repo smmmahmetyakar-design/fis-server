@@ -588,6 +588,37 @@ def belge_sil(kod: str, tip: str, fname: str):
     return {"ok": True}
 
 
+class SifirlaBody(BaseModel):
+    yon: str | None = None          # fatura: alis | satis; boş: ikisi de
+
+
+@app.post("/api/firma/{kod}/sifirla/{tip}")
+def sekme_sifirla(kod: str, tip: str, body: SifirlaBody):
+    """Sekmenin çalışma alanını boşaltır: 2. bölüme yüklenmiş/alınmış belgeler ve (fatura için)
+    'Fatura PDF'leri' alanı. Yalnız aracın kendi kopyaları silinir — sunucu klasöründeki asıllar,
+    mizan, fiş listesi, öğrenilenler ve kurallar yerinde kalır. Avatar her ayı işlemeden önce
+    çağırır: önceki işlemlerden kalan belgeler yeni işleme karışmasın."""
+    if tip not in TIPLER:
+        raise HTTPException(400, "Geçersiz tip")
+    d = firma_dir(kod)
+    belge, pdf = 0, 0
+    k = d / tip
+    if k.is_dir():
+        for p in k.iterdir():
+            if p.is_file() and not p.name.startswith("_"):
+                p.unlink()
+                belge += 1
+    if tip == "fatura":
+        yonler = [body.yon] if body.yon in fatura_pdf.YONLER else list(fatura_pdf.YONLER)
+        for y in yonler:
+            kp = fatura_pdf.klasor(d, y)
+            for p in fatura_pdf.pdf_dosyalari(kp):
+                fatura_pdf.sil(kp, p.name)
+                pdf += 1
+            _write_json(kp / "_sunucudan.json", [])
+    return {"ok": True, "belge": belge, "pdf": pdf}
+
+
 # ----------------------------------------------------------------- fatura PDF'leri (alış/satış)
 def _yon_kontrol(yon: str):
     if yon not in fatura_pdf.YONLER:
